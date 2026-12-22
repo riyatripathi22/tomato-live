@@ -51,7 +51,7 @@ class Order(Base):
     dropoff_lat: Mapped[float] = mapped_column(Float)
     dropoff_lng: Mapped[float] = mapped_column(Float)
     idempotency_key: Mapped[str] = mapped_column(String(100))
-    paid: Mapped[bool] = mapped_column(Boolean, default=False)  # Set to True by the payment webhook (added in a later step)
+    paid: Mapped[bool] = mapped_column(Boolean, default=False)  # Set to True by the payment webhook
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
@@ -74,3 +74,15 @@ class Offer(Base):
     status: Mapped[str] = mapped_column(String(10), default="PENDING", index=True)
     expires_at: Mapped[float] = mapped_column(Float)  # unix seconds
     created_at: Mapped[float] = mapped_column(Float)  # unix seconds
+
+
+class PaymentEvent(Base):
+    """Every webhook event we have processed. The provider's event id is the primary key,
+    so processing the same event twice is impossible (idempotency)."""
+
+    __tablename__ = "payment_events"
+
+    id: Mapped[str] = mapped_column(String(100), primary_key=True)  # event id from the provider
+    order_id: Mapped[str] = mapped_column(ForeignKey("orders.id"), index=True)
+    amount: Mapped[float] = mapped_column(Float)
+    received_at: Mapped[float] = mapped_column(Float)  # unix seconds

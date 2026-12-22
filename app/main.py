@@ -8,7 +8,7 @@ from app.db import Base, engine
 from app.dispatch import run_worker
 from app.errors import register_error_handlers
 from app.redis_client import close_redis
-from app.routers import auth, orders, riders
+from app.routers import auth, orders, payments, riders
 from app.seed import seed_admin
 
 
@@ -31,11 +31,12 @@ async def lifespan(_: FastAPI):
     await engine.dispose()
 
 
-app = FastAPI(title="Tomato Live", version="0.4.0", docs_url="/docs", lifespan=lifespan)
+app = FastAPI(title="Tomato Live", version="0.5.0", docs_url="/docs", lifespan=lifespan)
 register_error_handlers(app)
 app.include_router(auth.router)
 app.include_router(orders.router)
 app.include_router(riders.router)
+app.include_router(payments.router)
 
 
 @app.get("/health", tags=["meta"])

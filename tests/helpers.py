@@ -1,5 +1,10 @@
+import hashlib
+import hmac
+import json
 import time
 import uuid
+
+WEBHOOK_SECRET = "whsec_aiopen_r2_test"
 
 
 def make_user(client, role, lat=None, lng=None):
@@ -36,9 +41,34 @@ def set_status(client, headers, order_id, status):
     return client.post(f"/api/orders/{order_id}/status", json={"status": status}, headers=headers)
 
 
+def sign(raw: bytes, secret: str = WEBHOOK_SECRET, t: int | None = None) -> str:
+    t = int(time.time()) if t is None else t
+    v1 = hmac.new(secret.encode(), f"{t}.".encode() + raw, hashlib.sha256).hexdigest()
+    return f"t={t},v1={v1}"
+
+
+def send_webhook(client, order_id, amount, event_id=None, secret=WEBHOOK_SECRET, t=None):
+    """Act as the payment provider: send a correctly signed payment.succeeded event."""
+    body = json.dumps({
+        "id": event_id or f"evt_{uuid.uuid4().hex}",
+        "type": "payment.succeeded",
+        "data": {"order_id": order_id, "amount": amount},
+    }).encode()
+    return client.post("/api/payments/webhook", content=body,
+                       headers={"X-Signature": sign(body, secret, t), "Content-Type": "application/json"})
+
+
+def pay_order(client, order_id, amount):
+    r = send_webhook(client, order_id, amount)
+    assert r.status_code == 200, r.text
+    return r
+
+
 def ready_order(client, cust_h, rest_id, rest_h):
-    """Place an order and move it to READY (the restaurant accepts, then marks it ready)."""
-    oid = place_order(client, cust_h, rest_id).json()["id"]
+    """Place an order, pay it, then the restaurant accepts and marks it ready."""
+    placed = place_order(client, cust_h, rest_id).json()
+    oid = placed["id"]
+    pay_order(client, oid, placed["total"])
     set_status(client, rest_h, oid, "ACCEPTED")
     set_status(client, rest_h, oid, "READY")
     return oid

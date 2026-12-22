@@ -2,7 +2,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
-from tests.helpers import accept, make_user, offers, ping, place_order, ready_order, set_status, wait_until
+from tests.helpers import (accept, make_user, offers, pay_order, ping, place_order, ready_order,
+                           set_status, wait_until)
 
 
 @pytest.fixture(scope="module")
@@ -36,7 +37,9 @@ def test_full_happy_path(client):
     rider_id, rider_h = make_user(client, "rider")
     ping(client, rider_id, rider_h, 28.4505, 77.0205)
 
-    oid = place_order(client, cust_h, rest_id).json()["id"]
+    placed = place_order(client, cust_h, rest_id).json()
+    oid = placed["id"]
+    pay_order(client, oid, placed["total"])
     assert set_status(client, rest_h, oid, "ACCEPTED").json()["status"] == "ACCEPTED"
     assert set_status(client, rest_h, oid, "READY").json()["status"] == "READY"
 
