@@ -61,3 +61,22 @@ class OrderOut(BaseModel):
     dropoff_lng: float
     paid: bool
     created_at: datetime
+
+    
+
+class LocationIn(BaseModel):
+    lat: float = Field(ge=-90, le=90)
+    lng: float = Field(ge=-180, le=180)
+
+
+class LocationOut(BaseModel):
+    rider_id: str
+    lat: float
+    lng: float
+    online: bool
+    last_seen: float  # unix time in seconds
+
+
+class NearbyRider(BaseModel):
+    rider_id: str
+    distance_km: float
