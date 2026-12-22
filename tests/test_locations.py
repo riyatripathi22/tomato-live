@@ -68,6 +68,9 @@ def test_nearby_is_admin_only(client):
 
 
 def test_silent_rider_goes_offline_after_60_seconds(client, monkeypatch):
+    # The background worker also removes silent riders (sweep). Pause it here, because this test
+    # moves the clock forward and must not race with that clean-up.
+    monkeypatch.setattr("app.dispatch.SWEEP_EVERY_SECONDS", 10**9)
     admin = admin_headers(client)
     a_id, a_h = make_rider(client)
     b_id, b_h = make_rider(client)

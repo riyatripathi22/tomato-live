@@ -5,8 +5,9 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import tracking
 from app.db import get_db
-from app.deps import current_user, require_roles
+from app.deps import can_view_order, current_user, require_roles
 from app.dispatch import enqueue_dispatch, release_rider_slot
 from app.errors import AppError
 from app.models import Offer, Order, User, now
@@ -78,13 +79,7 @@ async def create_order(
 @router.get("/{order_id}", response_model=OrderOut)
 async def get_order(order_id: str, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
     order = await _get_or_404(db, order_id)
-    allowed = (
-        user.role == "admin"
-        or (user.role == "rider" and order.rider_id == user.id)
-        or (user.role == "customer" and order.customer_id == user.id)
-        or (user.role == "restaurant" and order.restaurant_id == user.id)
-    )
-    if not allowed:
+    if not can_view_order(user, order):
         raise AppError(403, "forbidden", "Not your order")
     return order
 
@@ -125,4 +120,12 @@ async def set_status(
             await enqueue_dispatch(order.id)  # the worker does the dispatching, never this request
         except Exception:
             log.exception("could not enqueue dispatch; the reconcile loop will pick the order up")
+
+    # Tell live-tracking subscribers that the order changed.
+    try:
+        if body.status in ("DELIVERED", "CANCELLED") and order.rider_id:
+            await tracking.untrack_rider_order(order.rider_id, order.id)
+        await tracking.notify_status(order.id, body.status)
+    except Exception:
+        log.exception("could not publish tracking update")
     return order

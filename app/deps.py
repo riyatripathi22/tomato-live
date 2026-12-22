@@ -30,3 +30,13 @@ def require_roles(*roles: str):
         return user
 
     return checker
+
+
+def can_view_order(user: User, order) -> bool:
+    """Who may read an order or follow it live."""
+    return (
+        user.role == "admin"
+        or (user.role == "rider" and order.rider_id == user.id)
+        or (user.role == "customer" and order.customer_id == user.id)
+        or (user.role == "restaurant" and order.restaurant_id == user.id)
+    )

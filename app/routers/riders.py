@@ -1,14 +1,17 @@
+import logging
+
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import dispatch, locations
+from app import dispatch, locations, tracking
 from app.db import get_db
 from app.deps import require_roles
 from app.errors import AppError
 from app.models import Offer, User
 from app.schemas import AcceptOut, LocationIn, LocationOut, NearbyRider, OffersOut
 
+log = logging.getLogger("riders")
 router = APIRouter(prefix="/api/riders", tags=["riders"])
 
 
@@ -26,6 +29,10 @@ async def post_location(
 ):
     _only_self(user, rider_id)
     seen = await locations.record_ping(rider_id, body.lat, body.lng)
+    try:
+        await tracking.publish_location(rider_id, body.lat, body.lng)  # live-tracking fan-out
+    except Exception:
+        log.exception("could not publish location")
     return LocationOut(rider_id=rider_id, lat=body.lat, lng=body.lng, online=True, last_seen=seen)
 
 
@@ -74,4 +81,9 @@ async def accept_offer(
 ):
     _only_self(user, rider_id)
     offer = await dispatch.accept_offer(db, rider_id, offer_id)
+    try:
+        await tracking.track_rider_order(rider_id, offer.order_id)
+        await tracking.notify_status(offer.order_id)  # customers now see the assigned rider
+    except Exception:
+        log.exception("could not publish tracking update")
     return AcceptOut(offer_id=offer.id, order_id=offer.order_id, status="ACCEPTED")

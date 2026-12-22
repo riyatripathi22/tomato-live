@@ -27,12 +27,12 @@ def ping(client, rider_id, headers, lat, lng):
     return client.post(f"/api/riders/{rider_id}/location", json={"lat": lat, "lng": lng}, headers=headers)
 
 
-def place_order(client, cust_h, rest_id, key=None):
+def place_order(client, cust_h, rest_id, key=None, dropoff=(28.45, 77.02)):
     body = {
         "restaurant_id": rest_id,
         "items": [{"name": "Pizza", "qty": 2, "price": 250}, {"name": "Coke", "qty": 1, "price": 50}],
-        "dropoff_lat": 28.45,
-        "dropoff_lng": 77.02,
+        "dropoff_lat": dropoff[0],
+        "dropoff_lng": dropoff[1],
     }
     return client.post("/api/orders", json=body, headers={**cust_h, "Idempotency-Key": key or uuid.uuid4().hex})
 
