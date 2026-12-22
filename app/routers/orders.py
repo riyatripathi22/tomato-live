@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import APIRouter, Depends, Header, Response
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
@@ -5,11 +7,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_db
 from app.deps import current_user, require_roles
+from app.dispatch import enqueue_dispatch, release_rider_slot
 from app.errors import AppError
-from app.models import Order, User, now
+from app.models import Offer, Order, User, now
 from app.schemas import OrderCreateIn, OrderOut, StatusIn
 from app.state_machine import check_transition
 
+log = logging.getLogger("orders")
 router = APIRouter(prefix="/api/orders", tags=["orders"])
 
 
@@ -50,6 +54,8 @@ async def create_order(
         restaurant_id=restaurant.id,
         items=[i.model_dump() for i in body.items],
         total=total,
+        pickup_lat=restaurant.lat,
+        pickup_lng=restaurant.lng,
         dropoff_lat=body.dropoff_lat,
         dropoff_lng=body.dropoff_lng,
         idempotency_key=idempotency_key,
@@ -73,7 +79,8 @@ async def create_order(
 async def get_order(order_id: str, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
     order = await _get_or_404(db, order_id)
     allowed = (
-        user.role in ("admin", "rider")
+        user.role == "admin"
+        or (user.role == "rider" and order.rider_id == user.id)
         or (user.role == "customer" and order.customer_id == user.id)
         or (user.role == "restaurant" and order.restaurant_id == user.id)
     )
@@ -102,6 +109,20 @@ async def set_status(
     if result.rowcount == 0:
         await db.rollback()
         raise AppError(409, "conflict", "Order was changed by someone else, retry")
-    await db.commit()
+
+    # Re-read inside the same transaction: a rider may have been assigned a moment ago.
     await db.refresh(order)
+    if body.status in ("DELIVERED", "CANCELLED") and order.rider_id:
+        await release_rider_slot(db, order.rider_id)
+    if body.status == "CANCELLED":
+        await db.execute(
+            update(Offer).where(Offer.order_id == order.id, Offer.status == "PENDING").values(status="EXPIRED")
+        )
+    await db.commit()
+
+    if body.status == "READY":
+        try:
+            await enqueue_dispatch(order.id)  # the worker does the dispatching, never this request
+        except Exception:
+            log.exception("could not enqueue dispatch; the reconcile loop will pick the order up")
     return order

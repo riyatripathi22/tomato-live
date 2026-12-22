@@ -1,4 +1,3 @@
-import os
 import uuid
 
 import pytest
@@ -9,8 +8,6 @@ from app.main import app
 
 @pytest.fixture(scope="module")
 def client():
-    if os.path.exists("test.db"):
-        os.remove("test.db")
     with TestClient(app) as c:
         yield c
 

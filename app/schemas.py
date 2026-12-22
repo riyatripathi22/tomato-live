@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
 
 
 class RegisterIn(BaseModel):
@@ -9,6 +9,15 @@ class RegisterIn(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     password: str = Field(min_length=8, max_length=72)
     role: Literal["customer", "restaurant", "rider"]
+    # Required for restaurants: this is where riders pick up orders.
+    lat: float | None = Field(default=None, ge=-90, le=90)
+    lng: float | None = Field(default=None, ge=-180, le=180)
+
+    @model_validator(mode="after")
+    def restaurant_needs_location(self):
+        if self.role == "restaurant" and (self.lat is None or self.lng is None):
+            raise ValueError("lat and lng are required for restaurants")
+        return self
 
 
 class LoginIn(BaseModel):
@@ -56,13 +65,13 @@ class OrderOut(BaseModel):
     total: int
     customer_id: str
     restaurant_id: str
+    rider_id: str | None = None
     items: list
     dropoff_lat: float
     dropoff_lng: float
     paid: bool
     created_at: datetime
 
-    
 
 class LocationIn(BaseModel):
     lat: float = Field(ge=-90, le=90)
@@ -80,3 +89,18 @@ class LocationOut(BaseModel):
 class NearbyRider(BaseModel):
     rider_id: str
     distance_km: float
+
+
+class OfferItem(BaseModel):
+    offer_id: str
+    order_id: str
+
+
+class OffersOut(BaseModel):
+    offers: list[OfferItem]
+
+
+class AcceptOut(BaseModel):
+    offer_id: str
+    order_id: str
+    status: str

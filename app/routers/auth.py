@@ -19,8 +19,14 @@ def _out(u: User) -> UserOut:
 
 @router.post("/register", response_model=TokenOut, status_code=201)
 async def register(body: RegisterIn, db: AsyncSession = Depends(get_db)):
-    user = User(email=body.email.lower(), name=body.name,
-                password_hash=hash_password(body.password), role=body.role)
+    user = User(
+        email=body.email.lower(),
+        name=body.name,
+        password_hash=hash_password(body.password),
+        role=body.role,
+        lat=body.lat if body.role == "restaurant" else None,
+        lng=body.lng if body.role == "restaurant" else None,
+    )
     db.add(user)
     try:
         await db.commit()

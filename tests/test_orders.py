@@ -1,41 +1,14 @@
-import os
-import uuid
-
-os.environ["DATABASE_URL"] = "sqlite+aiosqlite:///./test.db"
-
 import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
+from tests.helpers import accept, make_user, offers, ping, place_order, ready_order, set_status, wait_until
 
 
 @pytest.fixture(scope="module")
 def client():
-    if os.path.exists("test.db"):
-        os.remove("test.db")
     with TestClient(app) as c:
         yield c
-
-
-def make_user(client, role):
-    email = f"{role}-{uuid.uuid4().hex[:8]}@t.com"
-    r = client.post("/api/auth/register", json={"email": email, "name": role, "password": "password123", "role": role})
-    d = r.json()
-    return d["user"]["id"], {"Authorization": f"Bearer {d['token']}"}
-
-
-def place_order(client, cust_h, rest_id, key=None):
-    body = {
-        "restaurant_id": rest_id,
-        "items": [{"name": "Pizza", "qty": 2, "price": 250}, {"name": "Coke", "qty": 1, "price": 50}],
-        "dropoff_lat": 28.45,
-        "dropoff_lng": 77.02,
-    }
-    return client.post("/api/orders", json=body, headers={**cust_h, "Idempotency-Key": key or uuid.uuid4().hex})
-
-
-def set_status(client, headers, order_id, status):
-    return client.post(f"/api/orders/{order_id}/status", json={"status": status}, headers=headers)
 
 
 def test_create_order_is_idempotent(client):
@@ -58,12 +31,20 @@ def test_other_customer_cannot_read_order(client):
 
 
 def test_full_happy_path(client):
-    rest_id, rest_h = make_user(client, "restaurant")
+    rest_id, rest_h = make_user(client, "restaurant", lat=28.45, lng=77.02)
     _, cust_h = make_user(client, "customer")
-    _, rider_h = make_user(client, "rider")
+    rider_id, rider_h = make_user(client, "rider")
+    ping(client, rider_id, rider_h, 28.4505, 77.0205)
+
     oid = place_order(client, cust_h, rest_id).json()["id"]
     assert set_status(client, rest_h, oid, "ACCEPTED").json()["status"] == "ACCEPTED"
     assert set_status(client, rest_h, oid, "READY").json()["status"] == "READY"
+
+    # The dispatch worker offers the order to the rider; the rider accepts it.
+    offer = wait_until(lambda: offers(client, rider_id, rider_h))[0]
+    assert offer["order_id"] == oid
+    assert accept(client, rider_id, rider_h, offer["offer_id"]).status_code == 200
+
     assert set_status(client, rider_h, oid, "PICKED_UP").json()["status"] == "PICKED_UP"
     assert set_status(client, rider_h, oid, "DELIVERED").json()["status"] == "DELIVERED"
 
@@ -85,8 +66,13 @@ def test_cancellation_rules(client):
     oid = place_order(client, cust_h, rest_id).json()["id"]
     assert set_status(client, cust_h, oid, "CANCELLED").json()["status"] == "CANCELLED"
     assert set_status(client, rest_h, oid, "ACCEPTED").status_code == 409  # a cancelled order cannot move forward
+    oid2 = ready_order(client, cust_h, rest_id, rest_h)
+    assert set_status(client, cust_h, oid2, "CANCELLED").status_code == 403  # a customer cannot cancel once the order is READY
 
-    oid2 = place_order(client, cust_h, rest_id).json()["id"]
-    set_status(client, rest_h, oid2, "ACCEPTED")
-    set_status(client, rest_h, oid2, "READY")
-    assert set_status(client, cust_h, oid2, "CANCELLED").status_code == 403 # a customer cannot cancel once the order is READY
+
+def test_unassigned_rider_cannot_pick_up(client):
+    rest_id, rest_h = make_user(client, "restaurant")
+    _, cust_h = make_user(client, "customer")
+    _, rider_h = make_user(client, "rider")
+    oid = ready_order(client, cust_h, rest_id, rest_h)
+    assert set_status(client, rider_h, oid, "PICKED_UP").status_code == 403

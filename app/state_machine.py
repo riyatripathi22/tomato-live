@@ -40,3 +40,6 @@ def check_transition(order, new_status: str, user) -> None:
         raise AppError(403, "forbidden", f"Role {user.role} cannot set {new_status}")
     if user.role == "restaurant" and order.restaurant_id != user.id:
         raise AppError(403, "forbidden", "Not your restaurant's order")
+    # Only the rider who accepted the order may pick it up or deliver it.
+    if user.role == "rider" and order.rider_id != user.id:
+        raise AppError(403, "forbidden", "This order is not assigned to you")
