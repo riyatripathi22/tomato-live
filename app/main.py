@@ -4,7 +4,7 @@ from fastapi import FastAPI
 
 from app.db import Base, engine
 from app.errors import register_error_handlers
-from app.routers import auth
+from app.routers import auth, orders
 
 
 @asynccontextmanager
@@ -15,9 +15,10 @@ async def lifespan(_: FastAPI):
     await engine.dispose()
 
 
-app = FastAPI(title="Tomato Live", version="0.1.0", docs_url="/docs", lifespan=lifespan)
+app = FastAPI(title="Tomato Live", version="0.2.0", docs_url="/docs", lifespan=lifespan)
 register_error_handlers(app)
 app.include_router(auth.router)
+app.include_router(orders.router)
 
 
 @app.get("/health", tags=["meta"])

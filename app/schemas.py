@@ -1,6 +1,7 @@
+from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
 class RegisterIn(BaseModel):
@@ -25,3 +26,38 @@ class UserOut(BaseModel):
 class TokenOut(BaseModel):
     token: str
     user: UserOut
+
+
+OrderStatus = Literal["PLACED", "ACCEPTED", "READY", "PICKED_UP", "DELIVERED", "CANCELLED"]
+
+
+class OrderItemIn(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    qty: int = Field(ge=1, le=50)
+    price: int = Field(ge=0, le=100000)
+
+
+class OrderCreateIn(BaseModel):
+    restaurant_id: str
+    items: list[OrderItemIn] = Field(min_length=1, max_length=50)
+    dropoff_lat: float = Field(ge=-90, le=90)
+    dropoff_lng: float = Field(ge=-180, le=180)
+
+
+class StatusIn(BaseModel):
+    status: OrderStatus
+
+
+class OrderOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    status: str
+    total: int
+    customer_id: str
+    restaurant_id: str
+    items: list
+    dropoff_lat: float
+    dropoff_lng: float
+    paid: bool
+    created_at: datetime
