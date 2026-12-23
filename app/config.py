@@ -10,6 +10,9 @@ class Settings(BaseSettings):
     enable_eval: bool = False
     admin_email: str | None = None
     admin_password: str | None = None
+    # AI support (optional). Without a key, /api/support/ask answers from rules over the same real data.
+    anthropic_api_key: str | None = None
+    llm_model: str = "claude-haiku-5-5"
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
