@@ -29,6 +29,20 @@ async def record_ping(rider_id: str, lat: float, lng: float, now: float | None =
     return now
 
 
+async def record_pings(points: list[tuple[str, float, float]], now: float | None = None) -> None:
+    """Store many riders' positions in ONE Redis round trip. points = [(rider_id, lat, lng), ...]."""
+    if not points:
+        return
+    now = _now() if now is None else now
+    flat: list = []
+    for rider_id, lat, lng in points:
+        flat += [lng, lat, rider_id]
+    async with get_redis().pipeline(transaction=True) as pipe:
+        pipe.geoadd(GEO_KEY, tuple(flat))
+        pipe.zadd(SEEN_KEY, {rider_id: now for rider_id, _, _ in points})
+        await pipe.execute()
+
+
 async def get_location(rider_id: str, now: float | None = None) -> dict | None:
     now = _now() if now is None else now
     r = get_redis()

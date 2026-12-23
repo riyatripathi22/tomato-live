@@ -2,3 +2,5 @@
 __pycache__/
 .venv/
 *.db
+*.db-wal
+*.db-shm
