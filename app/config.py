@@ -1,3 +1,6 @@
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -15,6 +18,21 @@ class Settings(BaseSettings):
     llm_model: str = "claude-haiku-5-5"
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    @field_validator("database_url")
+    @classmethod
+    def normalize_database_url(cls, url: str) -> str:
+        """Accept the URLs that hosting providers hand out (postgres://..., ?sslmode=require)
+        and turn them into what SQLAlchemy + asyncpg expect."""
+        parts = urlsplit(url)
+        if parts.scheme in ("postgres", "postgresql"):
+            query = dict(parse_qsl(parts.query))
+            if "sslmode" in query:  # asyncpg calls this parameter "ssl"
+                query["ssl"] = query.pop("sslmode")
+            query.pop("channel_binding", None)  # not understood by asyncpg
+            parts = parts._replace(scheme="postgresql+asyncpg", query=urlencode(query))
+            return urlunsplit(parts)
+        return url
 
 
 settings = Settings()

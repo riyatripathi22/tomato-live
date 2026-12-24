@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from app.activity import ActivityMiddleware
 from app.db import Base, engine
 from app.dispatch import run_worker
 from app.errors import register_error_handlers
@@ -31,8 +32,9 @@ async def lifespan(_: FastAPI):
     await engine.dispose()
 
 
-app = FastAPI(title="Tomato Live", version="0.8.0", docs_url="/docs", lifespan=lifespan)
+app = FastAPI(title="Tomato Live", version="0.9.0", docs_url="/docs", lifespan=lifespan)
 register_error_handlers(app)
+app.add_middleware(ActivityMiddleware)
 app.include_router(auth.router)
 app.include_router(orders.router)
 app.include_router(riders.router)

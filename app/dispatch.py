@@ -17,7 +17,7 @@ from sqlalchemy import exists, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import locations
+from app import activity, locations
 from app.db import SessionLocal
 from app.errors import AppError
 from app.models import Offer, Order, User, now as now_dt
@@ -191,8 +191,9 @@ async def run_worker(stop: asyncio.Event) -> None:
             t = time.monotonic()
             if t - last_tick >= TICK_EVERY_SECONDS:
                 last_tick = t
-                await expire_offers()
-                await reconcile()
+                if activity.is_recent():  # an idle API must not keep the database awake
+                    await expire_offers()
+                    await reconcile()
             if t - last_sweep >= SWEEP_EVERY_SECONDS:
                 last_sweep = t
                 await locations.sweep_offline()

@@ -3,9 +3,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
 
+from app.db import SessionLocal
 from app.main import app
 from app.models import Offer
 from tests.helpers import accept, admin_headers, make_user, offers, ping, ready_order, set_status, wait_until
@@ -98,17 +97,18 @@ def test_parallel_accepts_cannot_exceed_capacity(client):
     oids = [ready_order(client, cust_h, rest_id, rest_h) for _ in range(4)]
 
     # Insert 4 pending offers directly, bypassing the dispatcher's own capacity check.
-    engine = create_engine("sqlite:///./test.db")
-    with Session(engine) as s:
-        rows = [Offer(order_id=o, rider_id=rider_id, status="PENDING", expires_at=time.time() + 1000,
-                      created_at=time.time()) for o in oids]
-        s.add_all(rows)
-        s.commit()
-        offer_ids = [r.id for r in rows]
-    engine.dispose()
+    async def insert_offers():
+        async with SessionLocal() as db:
+            rows = [Offer(order_id=o, rider_id=rider_id, status="PENDING", expires_at=time.time() + 1000,
+                          created_at=time.time()) for o in oids]
+            db.add_all(rows)
+            await db.commit()
+            return [r.id for r in rows]
+
+    offer_ids = client.portal.call(insert_offers)  # run inside the app's own event loop
 
     with ThreadPoolExecutor(max_workers=4) as pool:
-        codes = sorted(pool.map(lambda oid: accept(client, rider_id, rider_h, oid).status_code, offer_ids))
+        codes = sorted(pool.map(lambda offer_id: accept(client, rider_id, rider_h, offer_id).status_code, offer_ids))
     assert codes == [200, 200, 409, 409]
 
     admin = admin_headers(client)

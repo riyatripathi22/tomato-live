@@ -18,7 +18,11 @@ def get_redis():
 
             _client = fakeredis.aioredis.FakeRedis(decode_responses=True)
         else:
-            _client = redis.from_url(settings.redis_url, decode_responses=True)
+            # A bounded pool: hosted Redis plans limit the number of connections (50 on Render's free one).
+            pool = redis.BlockingConnectionPool.from_url(
+                settings.redis_url, decode_responses=True, max_connections=40, timeout=10
+            )
+            _client = redis.Redis(connection_pool=pool)
     return _client
 
 
