@@ -3,8 +3,8 @@
 Backend for a food-delivery service: orders, payments, rider dispatch, live tracking and an AI support endpoint.
 Built with FastAPI, PostgreSQL, Redis and Server-Sent Events.
 
-- **Live API:** https://YOUR-SERVICE.onrender.com
-- **API docs (OpenAPI):** https://YOUR-SERVICE.onrender.com/docs
+- **Live API:** https://tomato-live-1prg.onrender.com
+- **API docs (OpenAPI):** https://tomato-live-1prg.onrender.com/docs
 - **Architecture:** see [ARCHITECTURE.md](ARCHITECTURE.md)
 
 > The free hosting plan may need up to a minute to wake up after a long idle period.
@@ -39,7 +39,7 @@ To run them against PostgreSQL: set `TEST_DATABASE_URL=postgresql://user:pass@ho
 
 | Role | How to get one |
 |---|---|
-| admin | `admin@tomato.local` / `YOUR-DEMO-ADMIN-PASSWORD` (a throwaway password used only on this demo deployment) |
+| admin | `admin@tomato.local` / `admin@tomato123` (a throwaway password used only on this demo deployment) |
 | customer, restaurant, rider | `POST /api/auth/register` (restaurants must send `lat` and `lng`), or create many at once with `POST /api/eval/actors` |
 
 Log in with `POST /api/auth/login` and send the token as `Authorization: Bearer <token>`.
